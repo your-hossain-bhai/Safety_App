@@ -1,10 +1,3 @@
-plugins {
-    id("com.android.application") apply false
-    kotlin("android") apply false
-    
-    id("com.google.gms.google-services") version "4.4.3" apply false
-}
-
 allprojects {
     repositories {
         google()
@@ -12,8 +5,10 @@ allprojects {
     }
 }
 
-
-val newBuildDir: Directory = rootProject.layout.buildDirectory.dir("../../build").get()
+val newBuildDir: Directory =
+    rootProject.layout.buildDirectory
+        .dir("../../build")
+        .get()
 rootProject.layout.buildDirectory.value(newBuildDir)
 
 subprojects {

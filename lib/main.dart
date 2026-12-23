@@ -1,74 +1,102 @@
-import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import 'screens/login_screen.dart';
-import 'screens/signup_screen.dart';
-import 'screens/home_screen.dart';
-import 'screens/safety_screen.dart';
+import 'core/app_state.dart';
+import 'core/sos_controller.dart';
+import 'ui/contacts_screen.dart';
+import 'ui/home_screen.dart';
+import 'ui/map_screen.dart';
+import 'ui/onboarding_screen.dart';
+import 'ui/settings_screen.dart';
+import 'ui/sos_screen.dart';
+import 'ui/theme.dart';
 
-import 'services/auth_service.dart';
-
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
-  runApp(const MyApp());
+  final app = AppState(await SharedPreferences.getInstance());
+  runApp(SafeShakeApp(app: app, sos: SosController(app)));
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
+class SafeShakeApp extends StatefulWidget {
+  final AppState app;
+  final SosController sos;
+  const SafeShakeApp({super.key, required this.app, required this.sos});
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'SafeShake - Human Safety App',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-        useMaterial3: true,
-      ),
-      home: const AuthWrapper(),
-      routes: {
-        '/login': (context) => const LoginScreen(),
-        '/signup': (context) => const SignupScreen(),
-        '/home': (context) => const HomeScreen(),
-        '/safety': (context) => const SafetyScreen(),
-      },
-    );
+  State<SafeShakeApp> createState() => _SafeShakeAppState();
+}
+
+class _SafeShakeAppState extends State<SafeShakeApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.sos.setForeground(true);
+    if (widget.app.onboarded) widget.app.refreshPermissions();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) {
+      widget.sos.setForeground(true);
+      widget.app.refreshPermissions();
+    } else if (s == AppLifecycleState.paused || s == AppLifecycleState.detached) {
+      widget.sos.setForeground(false);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: widget.app),
+          ChangeNotifierProvider.value(value: widget.sos),
+        ],
+        child: MaterialApp(
+          title: 'SafeShake',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(),
+          // The SOS layer sits above every route, so an alarm always wins.
+          builder: (context, child) => Stack(children: [
+            child!,
+            if (context.select<SosController, bool>((s) => s.phase != SosPhase.idle)) const Positioned.fill(child: SosScreen()),
+          ]),
+          home: Builder(builder: (c) => c.select<AppState, bool>((a) => a.onboarded) ? const Shell() : const OnboardingScreen()),
+        ),
+      );
 }
 
-class AuthWrapper extends StatelessWidget {
-  const AuthWrapper({super.key});
+class Shell extends StatefulWidget {
+  const Shell({super.key});
+  @override
+  State<Shell> createState() => ShellState();
+}
+
+class ShellState extends State<Shell> {
+  int tab = 0;
+  void go(int i) => setState(() => tab = i);
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
-      stream: AuthService().authStateChanges,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return Scaffold(
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                 
-                  Image.asset(
-                    'lib/assets/images/safeshake_logo.jpg',
-                    height: 120,
-                  ),
-                  const SizedBox(height: 24),
-                  const CircularProgressIndicator(),
-                ],
-              ),
-            ),
-          );
-        }
-        if (snapshot.hasData) {
-          return const HomeScreen();
-        }
-        return const LoginScreen(); // default to LoginScreen
+    context.watch<AppState>();
+    return Scaffold(
+      body: switch (tab) {
+        0 => HomeScreen(onTab: go),
+        1 => const MapScreen(),
+        2 => const ContactsScreen(),
+        _ => const SettingsScreen(),
       },
+      bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: go, destinations: [
+        NavigationDestination(icon: const Icon(Icons.shield_outlined), selectedIcon: const Icon(Icons.shield), label: t('হোম', 'Home')),
+        NavigationDestination(icon: const Icon(Icons.map_outlined), selectedIcon: const Icon(Icons.map), label: t('ম্যাপ', 'Map')),
+        NavigationDestination(icon: const Icon(Icons.group_outlined), selectedIcon: const Icon(Icons.group), label: t('আপনজন', 'Contacts')),
+        NavigationDestination(icon: const Icon(Icons.tune), label: t('সেটিংস', 'Settings')),
+      ]),
     );
   }
 }

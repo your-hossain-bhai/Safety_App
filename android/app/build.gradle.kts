@@ -1,53 +1,65 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
-    id("com.google.gms.google-services")
 }
 
+val keyProps = Properties()
+val keyFile = rootProject.file("key.properties")
+if (keyFile.exists()) keyFile.inputStream().use { keyProps.load(it) }
+
 android {
-    namespace = "com.example.login_signup"
+    namespace = "bd.safeshake.safeshake"
     compileSdk = flutter.compileSdkVersion
+    ndkVersion = flutter.ndkVersion
 
-    defaultConfig {
-        applicationId = "com.example.login_signup"
-        minSdk = 23
-        targetSdk = flutter.targetSdkVersion
-        versionCode = flutter.versionCode
-        versionName = flutter.versionName
-    }
-
-    // Use Java 17 for AGP/Gradle 8.x
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
+
+    defaultConfig {
+        applicationId = "bd.safeshake.safeshake"
+        // You can update the following values to match your application needs.
+        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        minSdk = flutter.minSdkVersion
+        targetSdk = flutter.targetSdkVersion
+        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
+        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
+        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
+        // flag during build.
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
     }
+
+    signingConfigs {
+        if (keyFile.exists()) create("release") {
+            storeFile = file(keyProps.getProperty("storeFile"))
+            storePassword = keyProps.getProperty("storePassword")
+            keyAlias = keyProps.getProperty("keyAlias")
+            keyPassword = keyProps.getProperty("keyPassword")
+        }
+    }
+
+    // Compressed native libraries keep the direct download small.
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     buildTypes {
         release {
-            // For demo/dev builds keep shrinking OFF
-            isMinifyEnabled = false
-            isShrinkResources = false   // <- Kotlin DSL uses isShrinkResources
-
-            signingConfig = signingConfigs.getByName("debug")
-        }
-        debug {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // key.properties is never committed; without it the build falls back to the debug key.
+            signingConfig = signingConfigs.getByName(if (keyFile.exists()) "release" else "debug")
         }
     }
+}
 
-    // If you previously added NDK, remove it unless you really need it:
-    // ndkVersion = "27.0.12077973"
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
 }
 
 flutter {
     source = "../.."
-}
-
-dependencies {
-    // Flutter plugins from pubspec.yaml are enough
 }
